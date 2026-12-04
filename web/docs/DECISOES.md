@@ -1342,11 +1342,11 @@ Auth, alerta de uso, projeto no Cloudflare Pages com domínio, e a nota A no sec
 **Problema**: os critérios de aceite 1–6 só tinham rodado contra mocks e o falso Supabase.
 
 **O que foi feito**: Playwright em `web/e2e/` (7 arquivos, 13 testes): os 6 fluxos pedidos e o da área da equipe
-(L06). Tudo pela tela do app, como a pessoa faz; a Admin API (service_role, só no Node do teste) entra para o que
+(L06). Tudo pela tela do app, como a pessoa faz; a Admin API (service*role, só no Node do teste) entra para o que
 o teste não consegue fazer pela tela — o link do e-mail de confirmação/recuperação, criar o "outro lado" de um
 fluxo, fazer o tempo passar (datas da vaga) e rodar a rotina do cron. Contas com e-mail `+e2e-<execução>`, apagadas
 no fim pela `excluir-conta`. Cada etapa vira um print em `docs/E2E.md`. Job `e2e` no CI contra o staging (segredos
-`E2E_*`); sem eles, avisa e não falha.
+`E2E*\*`); sem eles, avisa e não falha.
 
 **Onde rodou**: o staging ainda não existe (L02 espera o "pode"), então a suíte foi desenvolvida e rodada contra
 um **Supabase local completo** (`supabase start`: Postgres 17, GoTrue, PostgREST, Storage, Kong) com todas as
@@ -2587,3 +2587,221 @@ O app aceitava `#access_token=…&refresh_token=…` de qualquer link e entrava 
 `requestAuthLink` grava um marcador de 1 hora (cadastro, reenvio, "esqueci a senha", troca de e-mail, Google) e o link
 só vale uma vez e só se o marcador existir. Custo: abrir o link do e-mail em OUTRO aparelho não entra mais; o aviso manda
 entrar com a senha ou pedir um link novo. A alternativa (PKCE) tem a mesma limitação e mexe no cliente do Supabase.
+
+## U70 — A marca passa a ser Valorjob
+
+- **O quê**: o nome do app agora é **Valorjob** (com V maiúsculo, sem espaço). Trocados: o símbolo e a assinatura
+  (`components/Logo.tsx`, desenhados em SVG: um check com o braço longo o dobro do curto, que forma o V, e um ponto
+  âmbar `#FFB21E` dentro dele — uma pessoa levantando a mão), a tela de abertura (`index.html`, `BootSplash` e
+  `Splash`), o favicon, os ícones do PWA, o ícone da Apple, a imagem de prévia dos links (`public/icons`, gerados por
+  `scripts/make-icons.mjs`), o manifesto, os textos de tela que diziam "a Bicos", os termos e a política
+  (`legal.ts` e `/legal/*.md`), os modelos de e-mail e o nome do remetente (`configurar-auth.mjs`).
+- **Ficou igual de propósito**: "bico"/"bicos" como palavra comum ("Bicos e diárias perto de você", "Bicos
+  fechados", "Bicos novos e convites"); nomes internos (`BicosSupabase`, `bicos-fotos`, ids de cron e de plugin); o
+  azul `#1D4BED`, que já era o da marca; as fontes (trocar por Inter, como sugere o guia de marca, é dependência nova
+  e muda o Lighthouse — fica para outro passo).
+- **A wordmark é desenho, não texto**: assim não depende de fonte carregada (abre igual no celular sem sinal) e o
+  ponto do "j" pode ser o mesmo âmbar do símbolo. O nome lido pelo leitor de tela vem de um `sr-only`.
+- **Termos**: só o nome mudou, então a versão (`TERMS.version`) não subiu — ninguém precisa aceitar de novo.
+- **Pendente (aprovação/ação do responsável)**: (1) as mensagens que vêm do banco (avisos e erros das RPCs nas
+  migrations, ex.: "a equipe da Bicos suspendeu a conta") ainda dizem Bicos — precisam de uma migration nova que
+  reescreva essas funções, e na produção só com "pode"; (2) os modelos de e-mail e o nome do remetente só mudam no
+  Supabase quando `configurar-auth.mjs` rodar de novo; (3) a descrição do PIX (`criar-cobranca`) muda quando a função
+  for republicada; (4) domínio (`bicos.nivotech.com.br`) e nome nas lojas continuam os de antes até decidirem o novo.
+
+## U72 — Logo de uma cor só e azul do menu igual nos dois temas
+
+- **Problema**: no tema escuro a logo mudava de cor (o check ia para um azul-claro e as letras para quase branco) e,
+  no menu do computador, o ícone da aba ativa ficava arroxeado — o degradê usava `brand-600`, que no tema escuro é um
+  lilás claro (feito para texto sobre fundo escuro).
+- **O que foi feito**: a logo do app (`Logo.tsx`) ficou **toda no azul principal `#1D4BED`** (`brand-500`, igual nos
+  dois temas): check, ponto e letras, sem o âmbar; na tela de abertura (`inverse`) é toda branca, e o `index.html`
+  acompanha. O degradê da aba ativa do menu do computador usa os azuis fixos do tema claro (`#587AF3` → `#163CC2`), então
+  é o mesmo azul nos dois temas.
+- **Ficou igual**: os ícones do app e o favicon (fundo azul, check branco e ponto âmbar), que não mudam com o tema.
+
+## U73 — Logo volta a ser a do tema claro, sem mudar no tema escuro
+
+- **Pedido do responsável**: a logo principal é a do tema claro (check azul `#1D4BED`, pontos âmbar `#FFB21E`, letras
+  quase pretas `#101418`) e **não muda** quando o tema escuro liga. O U72 (logo toda azul) foi desfeito; as cores agora
+  são fixas em `Logo.tsx`, sem tokens de tema. A tela de abertura segue com check e letras brancos e pontos âmbar.
+- **Atenção**: no tema escuro as letras quase pretas ficam com pouco contraste sobre o fundo escuro. Ficou assim por
+  decisão do responsável; o azul da aba ativa do menu (U72) continua fixo.
+
+## U74 — Letras da logo brancas no tema escuro
+
+- **Pedido do responsável**: no tema escuro as letras da logo ficam **brancas**; o check azul `#1D4BED` e os pontos
+  âmbar continuam iguais nos dois temas. No tema claro nada mudou (letras `#101418`). Feito com a classe `.logo-ink`
+  em `styles/base.css`, que troca só o preenchimento das letras quando `<html data-theme="dark">`.
+
+## U75 — título da guia do navegador é só "Valorjob"
+
+O título da guia (`<title>` do `index.html`) trazia "Valorjob — bicos e diárias perto de você". Pedido do responsável:
+deixar somente "Valorjob". O app não troca o título por tela (não há `document.title` no código), então a guia mostra
+sempre só a marca. O `og:title` (prévia ao compartilhar o link) continua com a frase completa.
+
+## U76 — Distância e tempo de carro como no Google Maps
+
+- **Problema** (relatado: "a maioria dos endereços com distância e tempo muito diferentes do Google Maps"). O que a
+  investigação achou, do maior erro para o menor:
+  1. **O ponto da casa ou da vaga estava errado antes de qualquer rota.** O nome da rua precisava ser idêntico no
+     Correios e no mapa: "Rua Padre Alberto **Luiz** Lamonato" (Correios) não casava com "Rua Padre Alberto Lamonato"
+     (OpenStreetMap), nem "Os 18 do Forte" com "Os Dezoito do Forte", nem "Mal." com "Marechal". Sem casar, o endereço
+     caía para o "ponto do CEP" da BrasilAPI — que, para muitos CEPs, é **o centro da cidade** (o mesmo ponto
+     `-29.16806, -51.17944` para CEPs diferentes de Caxias). No staging, uma casa do bairro Nossa Senhora da Saúde estava
+     gravada no centro, a quilômetros dali, marcada como "precisa pelo CEP".
+  2. **Ruas longas** (Sinimbu, Pinheiro Machado, Os 18 do Forte cruzam vários bairros): o mapa devolve um pedaço da rua
+     por bairro; o bairro do Correios ("Lourdes") raramente é escrito como o do mapa ("Nossa Senhora de Lourdes"), então
+     o pedaço escolhido era o primeiro da lista — às vezes do outro lado da cidade.
+  3. **O número da casa nunca entrava** no endereço do trabalhador (o formulário não tem campo de número); quem o
+     digitava junto com a rua ("Rua Sinimbu, 1234") recebia "Não achamos essa rua".
+  4. **As vagas de exemplo do staging** (BC-5071…5080) foram gravadas com coordenadas digitadas à mão e arredondadas
+     (`-29.15, -51.17`): erro de centenas de metros a mais de 1 km. Ver U77.
+  5. **O tempo** vinha do servidor público do OSRM, que calcula com a rua livre (sem semáforo, cruzamento nem trânsito):
+     sistematicamente menor que o do Google em cidade.
+- **O que foi feito** (sem mudar nada na tela):
+  - **Nomes de rua e bairro comparados como gente escreve** (`utils/addressText.ts`): abreviações por extenso ("R. Pe."
+    = "Rua Padre", "N. Sra." = "Nossa Senhora", "Mal.", "Dr.", "Jd."…), números por extenso ("Dezoito" = 18, "XV" = 15,
+    "Vinte e Cinco" = 25), nome do meio ou título esquecido, uma letra trocada em nome longo. Rua de outro nome continua
+    sendo outra rua (o último nome precisa bater). Bairro curto casa com o longo ("Lourdes" ⊂ "Nossa Senhora de Lourdes").
+  - **Número da casa digitado na rua** é aproveitado ("Rua Sinimbu, 1234", "nº 1234 ap 3"); a rua fica salva como foi
+    digitada. Rua cujo nome é número ("Rua 7", "Avenida 25 de Julho") continua sendo o nome.
+  - **Geocodificador refeito** (`remote/address.ts › geocodeOnline`): Nominatim com todos os pedaços da rua
+    (`dedupe=0`, até 40), e, quando o mapa escreve o nome de outro jeito, uma segunda busca pelo último nome; só entram
+    resultados da cidade (até 45 km do centro) e do estado; a casa com o número, quando o mapa tem; senão o pedaço da
+    rua no bairro (ou com o CEP), e, sem nenhum dos dois, o pedaço a até 3 km do centro do bairro (achado no próprio
+    mapa); de vários pedaços, o do meio (medoide). Um pedaço que não bate com bairro, CEP nem fica perto do bairro
+    **não é aceito** (o ensaio do staging achou a "Rua Júlio de Castilhos" de Criúva, distrito de Caxias a 38 km do
+    centro, para uma vaga do Centro, onde ela é "Avenida"): o mapa é perguntado também pelo nome do Correios e sem o
+    tipo da rua; se nada se amarrar, vale o centro do bairro. Ordem de reserva: Photon → ponto do CEP (só se não for o centro da
+    cidade) → **centro do bairro** (`precision: 'bairro'`, antes nunca usado) → centro da cidade.
+  - **CEP por trecho**: com o número, o CEP escolhido é o do trecho que tem aquele número ("até 799/800", "de 801/802
+    ao fim", "lado ímpar").
+  - **Ponto do CEP da BrasilAPI** só vale se estiver a mais de 2 km do centro da cidade (ou o CEP for do Centro).
+  - **Nominatim respeitado**: no máximo 1 pedido por segundo, em fila (`nominatimPolicy`), e cada resposta guardada na
+    sessão.
+  - **Rota gratuita melhor**: **Valhalla** (FOSSGIS, o mesmo do site do OpenStreetMap) primeiro — conta curvas,
+    cruzamentos e semáforos, então o tempo fica mais perto do Google —, depois o OSRM da FOSSGIS e o do projeto. Uma
+    rota pedida é guardada na sessão (a mesma tela aberta de novo não pergunta outra vez).
+  - **Origem só do endereço salvo**: a distância "da sua casa" sai só do endereço do perfil, nunca do ponto arredondado
+    a ~1 km do perfil público. Enquanto o endereço carrega, não aparece "cadastre o seu endereço" por engano
+    (`myAddressKnown`).
+  - **Endereços antigos corrigidos sozinhos**: na primeira vez que a pessoa abre um bico, o endereço dela é localizado de
+    novo com o geocodificador novo (`profiles.refineMyAddress`); se o ponto novo chega pelo menos tão longe e mudou, ele
+    é salvo — o texto continua igual. Uma vez por endereço e aparelho.
+  - **Tempo do Google em português**: "1 h 5 min" (antes "1 h 05 min").
+  - **Igual ao Google Maps, de verdade — pronto para ligar** (`FEATURES.googleMaps`): Edge Function nova
+    **`calcular-rota`** que lê no servidor o endereço da conta e o da vaga e pergunta à **Routes API do Google** com os
+    dois **endereços em texto** (o Google os põe no mapa exatamente como o Google Maps) e o **trânsito de agora**
+    (`TRAFFIC_AWARE_OPTIMAL`, o cálculo do app do Google Maps). Volta a distância, o tempo e o texto do próprio Google
+    ("3,3 km", "11 min"), o caminho e onde o Google pôs cada endereço (o alfinete e o ponto azul vão para lá). O app
+    manda só o id da vaga: ninguém pede rota de endereço alheio; 120 por hora por conta; 5 min guardada.
+  - **Mapa do Google junto** (Map Tiles API): os termos do Google proíbem mostrar a rota/distância dele sobre outro mapa,
+    então, com o Google ligado, o mapa da vaga passa a ser o do Google (mesmo Leaflet, mesmo alfinete, mesmos botões),
+    com a linha de copyright do Google; no tema escuro, o mapa escuro do próprio Google (sem filtro por cima).
+- **Por que assim**: o erro grande era o ponto, não a rota — nenhuma rota acerta saindo do lugar errado. Com os
+  pontos certos, a distância gratuita fica muito perto da do Google; o tempo, só o Google sabe com trânsito. Por isso as
+  duas camadas: a gratuita, melhor possível e já ligada; a do Google, idêntica ao Google Maps, esperando só a chave.
+- **Limites conhecidos (gratuito)**: o OpenStreetMap quase não tem número de casa em Caxias — sem o número no mapa, o
+  ponto é o do pedaço certo da rua (erro típico de dezenas a poucas centenas de metros); o tempo não tem trânsito.
+- **Ação do responsável — para ficar 100% igual ao Google Maps** (custo: Routes API "Pro" tem 5.000 rotas grátis por
+  mês; Map Tiles 2D, 100.000 quadradinhos grátis; com o piloto, deve ficar em zero — confirmar no painel do Google):
+  1. Google Cloud (pode ser o projeto `bicoapp-6cc68`, do Firebase): ativar o faturamento (cartão) e as APIs
+     **Routes API** e **Map Tiles API**.
+  2. Criar **duas chaves**: (a) de **servidor**, restrita só à Routes API → Supabase › Edge Functions › Secrets:
+     `GOOGLE_MAPS_API_KEY` (no staging: segredo `GOOGLE_MAPS_API_KEY` no GitHub, o workflow `staging` já a põe lá);
+     (b) de **navegador**, restrita à Map Tiles API e aos sites do app (referenciadores HTTP) → build:
+     `VITE_GOOGLE_MAPS_KEY` (no site de teste: variável `GOOGLE_MAPS_BROWSER_KEY` do repositório).
+  3. Na produção, publicar `calcular-rota` (com "pode").
+  4. Conferir no painel do Google a exigência de logotipo do Map Tiles; o app mostra "Google · <copyright>" no canto.
+
+## U77 — Vagas e endereços do staging no ponto certo
+
+- **Problema**: as vagas de exemplo do staging (BC-5071…5080) foram gravadas com coordenadas digitadas à mão e
+  arredondadas (`-29.15, -51.17`, `-29.172, -51.188`…), que não são o lugar do endereço escrito na vaga — erro de
+  centenas de metros a mais de 1 km, que nenhuma rota corrige. Endereços de conta antigos tinham o "ponto do CEP" que é
+  o centro da cidade (U76).
+- **O que foi feito**: `scripts/staging/relocalizar.ts` relocaliza cada vaga e cada endereço do staging com o mesmo
+  geocodificador do app (`resolveAddress`, U76) e grava só o ponto (e, numa vaga de exemplo cujo CEP não é daquela rua,
+  o CEP certo). Roda pelo workflow manual **`staging-localizacao`** (com "ensaio" para ver antes), que lê e grava pelo banco (`STAGING_DB_URL`, como as migrations); a rede da sessão da IA
+  não alcança os serviços de mapa. O relatório fica no resumo da execução, sem dado pessoal (das contas, só o começo do
+  id). Recusa a produção.
+- **Aplicado no staging em 05/11/2026** (depois de três ensaios — o segundo pegou o caso de Criúva, corrigido no U76):
+  10 vagas de exemplo foram de 0,1 a 3,6 km para a rua certa (BC-5080: 3.562 m; BC-5076: 2.983 m; BC-5075: 2.715 m),
+  e o endereço que estava no centro da cidade foi para o centro do bairro (4,5 km). Os pontos de antes estão no
+  relatório das execuções do workflow.
+- **Produção**: hoje não tem vaga; os endereços das 4 contas antigas se corrigem sozinhos quando abrirem um bico
+  (`refineMyAddress`, U76).
+
+## U78 — Tela do bico refeita (bonita, limpa, mesma simplicidade)
+
+- **Pedido do responsável**: a tela de detalhe do bico estava "simples e feia"; manter a simplicidade, mas com cara
+  profissional, limpa e minimalista.
+- **O que mudou** (`pages/worker/JobDetail.tsx`), sem mudar fluxo nem texto:
+  - **Foto de ponta a ponta no celular**, por baixo do cabeçalho, com os botões (voltar, compartilhar, denunciar) em
+    círculos brancos flutuando sobre ela e uma sombra leve no topo para lerem bem em qualquer foto. Ao rolar além da
+    foto, o cabeçalho fica **sólido e fosco** e mostra o título do bico. No computador, cabeçalho e foto como antes
+    (foto com cantos arredondados).
+  - **Conteúdo numa folha arredondada** que sobe um pouco sobre a foto; contador e pontinhos da foto sobem junto
+    (`PhotoCarousel inset`).
+  - **Título** maior, com o bairro e a cidade ao lado de um alfinete; **etiquetas** discretas quando a vaga é urgente
+    (vagas antigas) ou precisa de mais de uma pessoa ("Precisa de 4 pessoas").
+  - **Empresa num cartão**: logo, nome (quebra linha em vez de cortar), selo de verificada ao lado do nome quando é
+    verificada, nota; no celular a seta num círculo (o "Ver perfil" continua para o leitor de tela; aparece escrito a
+    partir de 640 px).
+  - **Fatos num cartão só** (valor, quando, tipo do local, pagamento), cada um com o ícone num quadradinho azul-claro e
+    linhas finas entre eles.
+  - "Você não paga nada para se candidatar" com um escudo verde, também no celular (antes só no computador).
+  - **Sobre o bico / O que levar / Onde vai ser** separados por linhas finas; os itens de "O que levar" com o check
+    num círculo; no mapa, o endereço com alfinete e a distância numa faixa embaixo do mapa, com o ícone do carro (os
+    mesmos textos do U57/U76).
+  - **Barra de baixo fosca** (vidro), respeitando a área do gesto do iPhone; preço em destaque e "Quero esse bico" com
+    cantos mais arredondados. No computador, o cartão do lado ganhou a data e o lugar entre o preço e o botão.
+- **Acessibilidade**: um só título principal (o do bico); o título do cabeçalho rolado é só visual; axe WCAG 2.1 AA
+  sem problemas nos dois temas.
+
+## U79 — Mapa em tela cheia cobre o "Quero esse bico"
+
+- **Problema**: ao abrir o mapa em tela cheia na página do bico, a barra de baixo com "Quero esse bico" (e o cabeçalho)
+  ficavam por cima dele. O mapa estava dentro da folha de conteúdo (`z-10`), e dentro dessa camada o `z-[60]` dele
+  não passa da barra (`z-20`) nem do cabeçalho (`z-30`).
+- **O que foi feito**: o mapa em tela cheia (`JobMap`) agora é desenhado num portal no `<body>`, como os outros visores
+  em tela cheia (`PostViewer`, `BusyOverlay`). Cobre a página inteira: celular (barra) e computador (cartão do lado).
+  Ao fechar, o portal some e a página volta como estava, com o botão. Conferido no navegador nos dois tamanhos.
+
+## U80 — Distância a pé, o mesmo número no card e na página do bico
+
+- **Pedido do responsável**: (1) a distância "da sua casa" tem de ser a **distância a pé**, como o Google Maps mostra
+  indo a pé; (2) o card do mural e a página do bico mostravam números diferentes — tem de ser o mesmo.
+- **Por que diferiam**: o card media em **linha reta** (da casa ao ponto da vaga, `homeDistanceKm`) e arredondava a
+  100 m; a página media pela **rota de carro** (Valhalla `auto`) e arredondava a 10 m. Além disso, o card caía no ponto
+  público do perfil (arredondado a ~1 km) quando o endereço ainda não tinha carregado.
+- **O que foi feito** (`services/route.ts`, `hooks/useHomeDistance.ts`, `JobTile`, `JobMap`):
+  - **A distância de um bico é um número só por casa e vaga, a pé**: calculado uma vez, guardado no aparelho (30 dias)
+    e lido pelo card e pela página. Quem calcula primeiro (o mural ou a página) define o número; o outro só lê. A
+    página, quando o card já tem o número, mostra-o na hora (antes mesmo do mapa) e a rota só acrescenta o caminho e
+    o tempo de carro.
+  - **Grátis**: os cards de uma tela vão **num pedido só** (matriz a pé do Valhalla, `sources_to_targets`
+    `pedestrian`; reserva: tabela a pé do OSRM da FOSSGIS; sem as duas, uma rota a pé por vaga, duas por vez). A página
+    pede a rota a pé (o caminho no mapa) e a de carro (o tempo) juntas.
+  - **Com o Google** (`calcular-rota`): `{ job_ids }` → uma **matriz a pé** do Google (Routes API
+    `computeRouteMatrix`, `WALK`) para os cards; `{ job_id }` → a **rota a pé** (distância, texto do Google, caminho,
+    onde o Google pôs os endereços) e a **de carro** (o tempo com trânsito). Sempre com os endereços em texto — os
+    números são os do Google Maps a pé.
+  - O texto continua o mesmo ("A 1,2 km da sua casa · 9 min de carro"): a distância é a pé e o tempo é de carro, como
+    antes. Sem resposta de nenhum servidor, os dois dizem a linha reta como "cerca de" (o card e a página com a mesma
+    formatação).
+  - O card usa só o endereço salvo (nunca o ponto arredondado do perfil público); sem endereço, mostra o bairro.
+- **Limite honesto**: sem o Google, a distância a pé sai do mapa do OpenStreetMap e do ponto do endereço no mapa — em
+  Caxias o mapa quase não tem número de casa, então o ponto é o do trecho certo da rua, e a diferença para o Google pode
+  passar de 100 m. **Igual ao Google Maps só com a chave do Google** (passo a passo em U76; a matriz a pé dos cards e a
+  rota a pé entram na mesma chave da Routes API; a pé não usa trânsito, então é o preço "Essentials").
+
+## U81 — Foto do bico como era antes
+
+- **Pedido do responsável**: a foto da página do bico volta a aparecer como antes do U78.
+- **O que foi feito**: saem a foto de ponta a ponta, os botões flutuando sobre ela, o cabeçalho que ficava sólido ao
+  rolar e a folha arredondada por cima da foto. Volta o cabeçalho de sempre ("Detalhe da vaga", com compartilhar e
+  denunciar) e a foto com margem e cantos arredondados, na mesma altura de antes (`h-72 sm:h-80 lg:h-[26rem]`); o
+  `PhotoCarousel` está igual ao de antes do U78. O resto da página nova (empresa e fatos em cartões, mapa, barra de
+  baixo, cartão do computador) continua.

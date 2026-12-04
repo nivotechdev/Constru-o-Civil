@@ -22,7 +22,7 @@ export default function BlockedAccounts() {
   const [unblocking, setUnblocking] = useState<string | null>(null);
   const list = blockedIds(db).map((id) => ({
     id,
-    name: db.companies[id]?.name ?? db.workers[id]?.name ?? 'Conta da Bicos'
+    name: db.companies[id]?.name ?? db.workers[id]?.name ?? 'Conta da Valorjob'
   }));
 
   return (

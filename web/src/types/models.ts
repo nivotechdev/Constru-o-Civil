@@ -1,4 +1,4 @@
-// Domain types for the Bicos marketplace. They mirror, field by field, the rows of the Supabase tables
+// Domain types for the Valorjob marketplace. They mirror, field by field, the rows of the Supabase tables
 // (see types/database.generated.ts and services/supabaseMappers.ts).
 
 /** Which side of the marketplace an account is on. One account = one side (see docs/DECISOES.md). */
@@ -331,7 +331,7 @@ export type IdentityStatus = 'nao_enviado' | 'em_analise' | 'verificado' | 'recu
 /** L18: how the company pays the diária. */
 export type WagePayment = 'pix_dia' | 'pix_fim' | 'dinheiro' | 'outro';
 
-/** The Bicos team's check of a company (Y24). Every company starts "pendente". */
+/** The Valorjob team's check of a company (Y24). Every company starts "pendente". */
 export type CompanyVerification = 'pendente' | 'verificada' | 'reprovada';
 
 /** What a notification is about; the screen picks its icon and colour from it. */
@@ -455,8 +455,11 @@ export interface Database {
   jobAlerts?: Record<string, JobAlert>;
   /** X03: the session's unread notices as the server counts them (more than the 100 loaded). */
   unreadTotal?: number;
-  /** U51: saved addresses, per account id (the real backend loads only the session's own). */
-  addresses?: Record<string, HomeAddress>;
+  /**
+   * U51: saved addresses, per account id (the real backend loads only the session's own). U76: `null` — loaded, and
+   * the account has none; absent — not loaded yet.
+   */
+  addresses?: Record<string, HomeAddress | null>;
 }
 
 /** A worker's alert for new jobs (Y28): a city — or a radius around a point — and an optional trade. */

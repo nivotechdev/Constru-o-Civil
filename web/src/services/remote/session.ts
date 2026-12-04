@@ -420,7 +420,7 @@ async function handleAuthRedirect(): Promise<void> {
   else if (!recovery) {
     const email = (await client.auth.getSession()).data.session?.user.email;
     notice = {
-      text: email ? `E-mail confirmado. Você entrou como ${email}.` : 'E-mail confirmado. Bem-vindo à Bicos!',
+      text: email ? `E-mail confirmado. Você entrou como ${email}.` : 'E-mail confirmado. Bem-vindo à Valorjob!',
       ok: true
     };
   }

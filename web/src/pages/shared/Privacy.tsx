@@ -22,7 +22,7 @@ export default function Privacy() {
       <BackBar title="Privacidade e dados" onBack={() => goBack('/configuracoes')} />
       <div className="flex flex-col gap-5 px-4 sm:px-0">
         <p className="text-sm text-concrete-600">
-          De acordo com a LGPD, você pode baixar uma cópia dos seus dados na Bicos, ou excluir sua conta e seus dados
+          De acordo com a LGPD, você pode baixar uma cópia dos seus dados na Valorjob, ou excluir sua conta e seus dados
           por completo. A cópia não traz o que é de outras pessoas (como denúncias feitas contra você).
         </p>
 

@@ -5,10 +5,10 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'Bicos', body: event.data ? event.data.text() : '' };
+    data = { title: 'Valorjob', body: event.data ? event.data.text() : '' };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Bicos', {
+    self.registration.showNotification(data.title || 'Valorjob', {
       body: data.body || '',
       tag: data.tag,
       icon: 'icons/icon-192.png',

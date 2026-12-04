@@ -724,6 +724,181 @@ describe('remote: data and actions', () => {
     expect(m.selectors.myAddress(m.store.getDb())?.street).toBe('Rua Os 18 do Forte');
   });
 
+  it('U76: the address is "known" once loaded — none is null, not missing (the job page waits for it)', async () => {
+    const m = await load(server('ana'));
+    expect(m.selectors.myAddressKnown(m.store.getDb())).toBe(false);
+    await m.auth.signIn('ana@exemplo.com', 'segredo123');
+    expect(m.selectors.myAddressKnown(m.store.getDb())).toBe(true);
+    expect(m.selectors.myAddress(m.store.getDb())).toBeNull();
+  });
+
+  it('U80: Google by calcular-rota — on foot for the distance (the cards in one call), by car for the time', async () => {
+    const page = {
+      metros: 1312,
+      texto_distancia: '1,3 km',
+      caminho: [
+        [-29.1681, -51.1794],
+        [-29.1569, -51.1712]
+      ],
+      origem: { lat: -29.1681, lon: -51.1794 },
+      destino: { lat: -29.1569, lon: -51.1712 },
+      carro_segundos: 664,
+      carro_texto: '11 min'
+    };
+    const cards = { distancias: { 'BC-5001': { metros: 1290, texto: '1,3 km' }, 'BC-5002': null } };
+    const fake = server('ana', {
+      functions: {
+        'calcular-rota': (body) => ({
+          data: (body as { job_ids?: string[] }).job_ids ? cards : page,
+          error: null
+        })
+      }
+    });
+    await load(fake);
+    const route = await import('../services/route');
+    route.forgetRoutes();
+    const home = { lat: -29.168, lon: -51.179 };
+    // The cards: one call with the ids only (the server reads the addresses).
+    const [a, b] = await Promise.all([
+      route.walkDistance({ id: 'BC-5001', lat: -29.157, lon: -51.171 }, home, true),
+      route.walkDistance({ id: 'BC-5002', lat: -29.15, lon: -51.16 }, home, true)
+    ]);
+    expect(a).toEqual({ meters: 1290, provider: 'google', text: '1,3 km' });
+    expect(b).toBeNull();
+    expect(fake.calls.filter((c) => c.name === 'calcular-rota').map((c) => c.args)).toEqual([
+      { job_ids: ['BC-5001', 'BC-5002'] }
+    ]);
+    // The job's page: the way on foot and Google's ends, the car's time — and the card's number.
+    const r = await route.routeToJob({ id: 'BC-5001', lat: -29.157, lon: -51.171 }, home, undefined, true);
+    expect(r).toEqual({
+      walk: a,
+      path: page.caminho,
+      from: page.origem,
+      to: page.destino,
+      driveSeconds: 664,
+      driveText: '11 min'
+    });
+    expect(fake.calls.filter((c) => c.name === 'calcular-rota').at(-1)?.args).toEqual({ job_id: 'BC-5001' });
+
+    // The function refuses (no key, the limit, Google out): the free servers answer, on foot and by car.
+    const refusing = server('ana', {
+      functions: {
+        'calcular-rota': () => ({ data: null, error: { message: 'Edge Function returned a non-2xx status code' } })
+      }
+    });
+    await load(refusing);
+    const again = await import('../services/route');
+    again.forgetRoutes();
+    vi.stubGlobal('fetch', async (url: string) => {
+      const pedestrian = decodeURIComponent(url).includes('"pedestrian"');
+      return new Response(
+        JSON.stringify({ trip: { status: 0, summary: { length: pedestrian ? 1.4 : 2.1, time: 540 }, legs: [] } })
+      );
+    });
+    const free = await again.routeToJob({ id: 'BC-5001', lat: -29.157, lon: -51.171 }, home, undefined, true);
+    expect(free).toEqual({ walk: { meters: 1400, provider: 'valhalla' }, path: [], driveSeconds: 540 });
+    vi.unstubAllGlobals();
+  });
+
+  it("U76: the street's CEP is a street CEP, never a big user's (900–999), and the number's stretch", async () => {
+    await load(server('ana'));
+    const remoteAddress = await import('../services/remote/address');
+    remoteAddress.nominatimPolicy.gapMs = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      const body = url.startsWith('https://viacep.com.br/ws/RS/')
+        ? [
+            { cep: '95020-911', logradouro: 'Rua Garibaldi', complemento: 'Prefeitura', bairro: 'Madureira' },
+            { cep: '95040-000', logradouro: 'Rua Garibaldi', complemento: 'até 899/900', bairro: 'Madureira' },
+            { cep: '95040-001', logradouro: 'Rua Garibaldi', complemento: 'de 901/902 ao fim', bairro: 'Madureira' }
+          ]
+        : url.includes('nominatim')
+          ? [
+              {
+                lat: '-29.1601',
+                lon: '-51.1771',
+                name: 'Rua Garibaldi',
+                category: 'highway',
+                address: { road: 'Rua Garibaldi', suburb: 'Madureira', 'ISO3166-2-lvl4': 'BR-RS' }
+              }
+            ]
+          : null;
+      return body === null ? new Response('x', { status: 404 }) : new Response(JSON.stringify(body));
+    });
+    const address = await import('../services/address');
+    const draft = { cep: '', city: 'Caxias do Sul, RS', street: 'Rua Garibaldi, 1200', neighborhood: 'Madureira' };
+    const r = await address.resolveAddress(draft);
+    expect(r).toMatchObject({
+      ok: true,
+      address: { cep: '95040-001', street: 'Rua Garibaldi, 1200', lat: -29.1601, precision: 'rua' }
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('U76: an address saved before is placed again once — same text, a better point', async () => {
+    const saved = {
+      account_id: 'u-ana',
+      cep: '95032-773',
+      street: 'Rua Padre Alberto Luiz Lamonato',
+      neighborhood: 'Nossa Senhora da Saúde',
+      city: 'Caxias do Sul',
+      uf: 'RS',
+      // The city's own point, that BrasilAPI gave as the CEP's.
+      lat: -29.16806,
+      lon: -51.17944,
+      precision: 'cep',
+      updated_at: NOW
+    };
+    const fake = server('ana', {
+      tables: { addresses: [saved] },
+      rpc: { set_my_address: () => ({ data: null, error: null }) }
+    });
+    const m = await load(fake);
+    await m.auth.signIn('ana@exemplo.com', 'segredo123');
+    const remoteAddress = await import('../services/remote/address');
+    remoteAddress.nominatimPolicy.gapMs = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      const body = url.includes('brasilapi')
+        ? { city: 'Caxias do Sul', state: 'RS', street: saved.street, neighborhood: saved.neighborhood, location: {} }
+        : url.includes('nominatim') && url.includes('lamonato')
+          ? [
+              {
+                lat: '-29.2101',
+                lon: '-51.1702',
+                name: 'Rua Padre Alberto Lamonato',
+                category: 'highway',
+                address: {
+                  road: 'Rua Padre Alberto Lamonato',
+                  suburb: 'Nossa Senhora da Saúde',
+                  'ISO3166-2-lvl4': 'BR-RS'
+                }
+              }
+            ]
+          : url.includes('nominatim')
+            ? []
+            : null;
+      return body === null ? new Response('x', { status: 404 }) : new Response(JSON.stringify(body));
+    });
+    const profiles = await import('../services/profiles');
+    expect(await profiles.refineMyAddress()).toBe(true);
+    expect(fake.calls.find((c) => c.name === 'set_my_address')?.args).toEqual({
+      p: {
+        cep: '95032-773',
+        street: 'Rua Padre Alberto Luiz Lamonato',
+        neighborhood: 'Nossa Senhora da Saúde',
+        city: 'Caxias do Sul',
+        uf: 'RS',
+        lat: -29.2101,
+        lon: -51.1702,
+        precision: 'rua'
+      }
+    });
+    expect(m.selectors.myAddress(m.store.getDb())).toMatchObject({ lat: -29.2101, precision: 'rua' });
+    // Once is enough.
+    expect(await profiles.refineMyAddress()).toBe(false);
+    expect(fake.calls.filter((c) => c.name === 'set_my_address')).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
   it('U51: completing the profile sends the address (and the city and rounded point an older server takes)', async () => {
     const fake = server('ana', { rpc: { finish_sign_up: () => ({ data: null, error: null }) } });
     const m = await load(fake);

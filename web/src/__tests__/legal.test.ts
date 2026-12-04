@@ -50,8 +50,8 @@ describe('textos legais (L07)', () => {
 // `version` and `updatedAt` in services/legal.ts (everyone accepts again) and put the new hash here.
 import { createHash } from 'node:crypto';
 const BODY_HASH: Record<string, string> = {
-  'Termos de uso@3.0': 'd59d5de668ad264805c1980f224b8314b78a138a7553fdfe0f5571498dd5bb32',
-  'Política de privacidade@3.0': 'ce722eb2c1284c4d035082add86699ce417ee829db85640c05f6454146d048bc'
+  'Termos de uso@3.1': 'a809992c13b984a384de13a9c16b0635a6ab43f8f526a8f3369b59e92e5ba0aa',
+  'Política de privacidade@3.1': '370ef9d7dbc994f5dc9399bb9ee0c49acc00899dbab1208202586a833c28e0b5'
 };
 describe('versão do texto legal (AUD-092)', () => {
   for (const doc of [TERMS, PRIVACY]) {

@@ -7,7 +7,14 @@
 // U51 (docs/DECISOES.md) explains the choice. Nominatim is called once per saved address (never while typing, as its
 // rules ask); every answer is cached for the session. Nothing here is sent anywhere else.
 import type { GeoPoint, PlacePrecision } from '../../types/models';
-import { fold, sameStreet } from '../../utils/addressText';
+import {
+  fold,
+  likelySameNeighborhood,
+  splitHouseNumber,
+  streetKind,
+  streetSimilarity,
+  streetWords
+} from '../../utils/addressText';
 import { distanceKm } from '../../utils/geo';
 import type { CepResult, GeocodeInput, ResolvedAddress, StreetOption, Suggestions } from '../address';
 import { serviceError } from '../errors';
@@ -51,6 +58,7 @@ interface PhotonFeature {
 interface NominatimPlace {
   lat?: string;
   lon?: string;
+  name?: string;
   category?: string;
   type?: string;
   addresstype?: string;
@@ -62,6 +70,8 @@ const maskCep = (d: string) => d.slice(0, 5) + '-' + d.slice(5);
 const OSM_CREDIT = 'Dados © OpenStreetMap';
 /** Farther than this from the city's centre is another city's street of the same name. */
 const MAX_FROM_CENTRE_KM = 45;
+/** U76: a CEP point closer than this to the city's centre may be only the city's point (see lookupCepOnline). */
+const CITY_POINT_KM = 2;
 
 function point(lat: unknown, lon: unknown): GeoPoint | null {
   const la = Number(lat);
@@ -134,8 +144,16 @@ export async function lookupCepOnline(digits: string): Promise<CepResult | null>
     if (body?.city && body.state) {
       const city = `${body.city}, ${body.state}`;
       const coords = body.location?.coordinates;
-      const own = point(coords?.latitude, coords?.longitude);
-      const p = own ?? (await cityCentre(city));
+      const centre = await cityCentre(city);
+      const given = point(coords?.latitude, coords?.longitude);
+      // U76: for many CEPs BrasilAPI gives the city's own point (the same for all of them) — taken for the CEP's, it
+      // put a house kilometres away. A point that close to the centre counts only for a CEP of the centre.
+      const own =
+        given &&
+        (!centre || distanceKm(given, centre) > CITY_POINT_KM || /^centro\b/.test(fold(body.neighborhood ?? '')))
+          ? given
+          : null;
+      const p = own ?? centre;
       if (p)
         return {
           cep: maskCep(digits),
@@ -315,90 +333,282 @@ export async function neighborhoodsOnline(
 }
 
 /** The parts of a Nominatim address that name the neighbourhood. */
-const NEIGHBORHOOD_KEYS = ['suburb', 'neighbourhood', 'quarter', 'city_district', 'residential', 'borough'];
+const NEIGHBORHOOD_KEYS = ['suburb', 'neighbourhood', 'quarter', 'city_district', 'residential', 'borough', 'hamlet'];
 
-interface Candidate {
+/**
+ * U76: Nominatim's rules ask for at most one request per second from each app. Saving an address may need two or
+ * three (the street, a shorter form of its name, the neighbourhood), so they go out spaced, in order.
+ */
+export const nominatimPolicy = { gapMs: 1100 };
+let nominatimTurn: Promise<unknown> = Promise.resolve();
+let nominatimLast = 0;
+
+function nominatim<T>(params: string): Promise<T[]> {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=br&accept-language=pt-BR&${params}`;
+  return cached(url, () => {
+    const run = nominatimTurn.then(async () => {
+      const wait = nominatimLast + nominatimPolicy.gapMs - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      nominatimLast = Date.now();
+      const { status, body } = await getJson<T[]>(url);
+      if (status !== 200) throw new Error('nominatim ' + status);
+      return Array.isArray(body) ? body : [];
+    });
+    nominatimTurn = run.catch(() => undefined);
+    return run;
+  });
+}
+
+/** A place the map gave for the address: a stretch of the street, or a house on it. */
+interface Place {
   p: GeoPoint;
+  /** The street's name as the map writes it. */
+  street: string;
   neighborhoods: string[];
+  /** Digits only; '' when the map has none. */
   postcode: string;
-  house: boolean;
+  /** The house number, for a house; '' for the street itself. */
+  house: string;
 }
 
-/** Of the map's answers near the city: the one in the neighbourhood, with the CEP, at the house number. */
-function bestPlace(places: Candidate[], input: GeocodeInput): Candidate | null {
-  const near = places.filter((x) => distanceKm(x.p, input.cityCentre) <= MAX_FROM_CENTRE_KM);
-  if (!near.length) return null;
-  const want = fold(input.neighborhood);
-  const cep = input.cep.replace(/\D/g, '');
-  const score = (x: Candidate) =>
-    (x.neighborhoods.some((n) => fold(n) === want || fold(n).startsWith(want + ' ') || want.startsWith(fold(n) + ' '))
-      ? 4
-      : 0) +
-    (x.postcode && x.postcode === cep ? 2 : 0) +
-    (input.number && x.house ? 1 : 0);
-  return near.reduce((a, b) => (score(b) > score(a) ? b : a));
+const cepDigits = (cep: string) => cep.replace(/\D/g, '');
+
+function fromNominatim(list: NominatimPlace[], uf: string): Place[] {
+  return list
+    .filter((x) => !x.address?.['ISO3166-2-lvl4'] || x.address['ISO3166-2-lvl4'] === `BR-${uf}`)
+    .map((x) => ({
+      p: point(x.lat, x.lon) as GeoPoint,
+      street: x.address?.road ?? x.address?.pedestrian ?? x.name ?? '',
+      neighborhoods: NEIGHBORHOOD_KEYS.map((k) => x.address?.[k] ?? '').filter(Boolean),
+      postcode: cepDigits(x.address?.postcode ?? ''),
+      house: x.address?.house_number ?? ''
+    }))
+    .filter((x) => x.p && x.street);
 }
 
-/** Where the address is: the house (with a number the map knows), its street, the CEP or the city's centre. */
+function fromPhoton(features: PhotonFeature[]): Place[] {
+  return features
+    .map((f) => ({
+      p: point(f.geometry?.coordinates?.[1], f.geometry?.coordinates?.[0]) as GeoPoint,
+      street: (f.properties?.housenumber ? f.properties.street : f.properties?.name) ?? '',
+      neighborhoods: [f.properties?.district ?? '', f.properties?.locality ?? ''].filter(Boolean),
+      postcode: cepDigits(f.properties?.postcode ?? ''),
+      house: f.properties?.housenumber ?? ''
+    }))
+    .filter((x) => x.p && x.street);
+}
+
+/** The place in the middle of a group (the one closest to all the others) — a point on the street, not off it. */
+function medoid(places: Place[]): Place {
+  let best = places[0];
+  let bestSum = Infinity;
+  for (const a of places) {
+    let sum = 0;
+    for (const b of places) sum += distanceKm(a.p, b.p);
+    if (sum < bestSum) {
+      bestSum = sum;
+      best = a;
+    }
+  }
+  return best;
+}
+
+/** Same house number, as written ("1200", "1200 A" = "1200A"). */
+const sameHouse = (a: string, b: string) => fold(a).replace(/\s+/g, '') === fold(b).replace(/\s+/g, '');
+
+/** A point found for the address, and whether something ties it to the address (neighbourhood, CEP, house). */
+interface Found {
+  point: GeoPoint;
+  precision: PlacePrecision;
+  anchored: boolean;
+}
+
+/** A stretch this close to the neighbourhood's centre is the neighbourhood's. */
+const NEAR_HOOD_KM = 3;
+/**
+ * A stretch tied to nothing (no neighbourhood, no CEP) counts only this close to the city's centre: a municipality may
+ * have districts far away with a street of the same name (Criúva, 38 km from the centre of Caxias, has its own "Rua
+ * Júlio de Castilhos" — the centre's is "Avenida").
+ */
+const URBAN_KM = 8;
+
+/**
+ * Of the map's answers, where the address is. Only the answers in the city (near its centre) and of this street (by
+ * name, the way the map writes it — see streetSimilarity). With a number the map knows: the house. Otherwise the
+ * stretch of the street in the neighbourhood typed (a long street crosses many), or with the CEP typed, or the one
+ * closest to the neighbourhood's centre; of several, the middle one, of the same kind ("Rua"/"Avenida") when there are
+ * both. A stretch tied to none of these is only a last resort (`anchored: false`).
+ */
+function choosePlace(places: Place[], input: GeocodeInput, hood: GeoPoint | null): Found | null {
+  const scored = places
+    .filter((x) => distanceKm(x.p, input.cityCentre) <= MAX_FROM_CENTRE_KM)
+    .map((x) => ({ x, sim: streetSimilarity(x.street, input.street) }))
+    .filter((c) => c.sim >= 0.8);
+  if (!scored.length) return null;
+  const top = Math.max(...scored.map((c) => c.sim));
+  const same = scored.filter((c) => c.sim >= top - 0.05).map((c) => c.x);
+  const kind = streetKind(input.street);
+  const preferKind = (list: Place[]) => {
+    const sameKind = kind ? list.filter((x) => streetKind(x.street) === kind) : [];
+    return sameKind.length ? sameKind : list;
+  };
+  const inHood = (x: Place) => x.neighborhoods.some((n) => likelySameNeighborhood(n, input.neighborhood));
+  const cep = cepDigits(input.cep);
+  const byCep = (x: Place) => Boolean(cep) && x.postcode === cep;
+  const nearHood = (x: Place) => Boolean(hood) && distanceKm(x.p, hood as GeoPoint) <= NEAR_HOOD_KM;
+  const urban = (x: Place) => distanceKm(x.p, input.cityCentre) <= URBAN_KM;
+
+  if (input.number) {
+    const houses = same.filter((x) => x.house && sameHouse(x.house, input.number));
+    const tied = houses.find(inHood) ?? houses.find(byCep) ?? houses.find(nearHood);
+    if (tied) return { point: tied.p, precision: 'numero', anchored: true };
+    const loose = hood ? undefined : houses.find(urban);
+    if (loose) return { point: loose.p, precision: 'numero', anchored: false };
+  }
+  // Houses with another number are not where this address is.
+  const roads = same.filter((x) => !x.house);
+  const pool = roads.length ? roads : same;
+  const both = pool.filter((x) => inHood(x) && byCep(x));
+  const hoodOnes = pool.filter(inHood);
+  const cepOnes = pool.filter(byCep);
+  let chosen = both.length ? both : hoodOnes.length ? hoodOnes : cepOnes;
+  if (!chosen.length && hood) {
+    const near = pool.filter(nearHood);
+    if (near.length) chosen = [near.reduce((a, b) => (distanceKm(b.p, hood) < distanceKm(a.p, hood) ? b : a))];
+  }
+  if (chosen.length) return { point: medoid(preferKind(chosen)).p, precision: 'rua', anchored: true };
+  const loose = pool.filter(urban);
+  return loose.length ? { point: medoid(preferKind(loose)).p, precision: 'rua', anchored: false } : null;
+}
+
+/** "Rua Júlio de Castilhos" → "Júlio de Castilhos" (the map may call it "Avenida"). */
+function withoutKind(street: string): string {
+  const rest = street.replace(
+    /^\s*(rua|r\.?|avenida|av\.?|travessa|tv\.?|trav\.?|alameda|al\.?|estrada|est\.?|rodovia|rod\.?|praça|praca|pça\.?|largo|beco|viela)\s+/i,
+    ''
+  );
+  return rest === street ? '' : rest;
+}
+
+/** Where the neighbourhood is (its centre on the map), or null when the map doesn't know it in this city. */
+async function neighborhoodCentre(input: GeocodeInput): Promise<GeoPoint | null> {
+  if (fold(input.neighborhood).length < 2) return null;
+  const pick = (places: { p: GeoPoint | null; name: string }[]) =>
+    places.find(
+      (x) =>
+        x.p !== null &&
+        distanceKm(x.p, input.cityCentre) <= MAX_FROM_CENTRE_KM &&
+        likelySameNeighborhood(x.name, input.neighborhood)
+    )?.p ?? null;
+  try {
+    const list = await nominatim<NominatimPlace>(
+      `limit=10&q=${encodeURIComponent(`${input.neighborhood}, ${input.city}, ${input.uf}`)}`
+    );
+    const found = pick(
+      list
+        .filter(
+          (x) =>
+            (x.category === 'place' || x.category === 'boundary') &&
+            (!x.address?.['ISO3166-2-lvl4'] || x.address['ISO3166-2-lvl4'] === `BR-${input.uf}`)
+        )
+        .map((x) => ({ p: point(x.lat, x.lon), name: x.name ?? '' }))
+    );
+    if (found) return found;
+  } catch {
+    // Nominatim out: Photon
+  }
+  try {
+    const url = photonUrl(`${input.neighborhood} ${input.city}`, input.cityCentre, ['district', 'locality'], 10);
+    const { body } = await cached(url, () => getJson<{ features?: PhotonFeature[] }>(url));
+    return pick(
+      inCity(body?.features, input.city, input.cityCentre)
+        .filter((f) => f.properties?.osm_key === 'place')
+        .map((f) => ({
+          p: point(f.geometry?.coordinates?.[1], f.geometry?.coordinates?.[0]),
+          name: f.properties?.name ?? ''
+        }))
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * U76: where the address is — the house (a number the map knows), its stretch of the street, the CEP's own point,
+ * the neighbourhood's centre or the city's centre, in that order. The street is looked up by its name as typed and,
+ * when the map writes it differently ("Rua Pe. Alberto Lamonato" for the Correios' "Rua Padre Alberto Luiz
+ * Lamonato"), by its last word, then matched by name (streetSimilarity). docs/DECISOES.md › U76.
+ */
 export async function geocodeOnline(
   input: GeocodeInput
 ): Promise<{ point: GeoPoint; precision: PlacePrecision; degraded?: boolean }> {
+  const typed = splitHouseNumber(input.street);
+  const q: GeocodeInput = { ...input, street: typed.street, number: input.number.trim() || typed.number };
+  const city = encodeURIComponent(q.city);
+  let hood: GeoPoint | null | undefined;
+  const hoodCentre = async () => (hood === undefined ? (hood = await neighborhoodCentre(q)) : hood);
+  // A stretch tied to nothing, kept in case nothing better turns up (see choosePlace).
+  let loose: Found | null = null;
+  /** The point when something ties it to the address; asks where the neighbourhood is only when needed. */
+  const decide = async (places: Place[]): Promise<Found | null> => {
+    if (!places.length) return null;
+    const first = choosePlace(places, q, null);
+    if (!first || first.anchored) return first;
+    const centre = await hoodCentre();
+    const second = centre ? choosePlace(places, q, centre) : first;
+    if (second?.anchored) return second;
+    loose ??= second;
+    return null;
+  };
+  const answer = (f: Found) => ({ point: f.point, precision: f.precision });
+
+  // The names to ask the map by, until one answers: as typed, as the Correios write it, without its kind ("Rua" for
+  // what the map calls "Avenida") and, last, only its last word — the map's own name is then matched here.
+  const words = streetWords(q.street);
+  const last = words[words.length - 1] ?? '';
+  const names = [q.street, input.officialStreet ?? '', withoutKind(q.street)]
+    .map((n) => n.trim())
+    .filter((n, i, all) => n && all.findIndex((m) => fold(m) === fold(n)) === i);
+  if (last.length >= 3 && words.length > 1 && !names.some((n) => fold(n) === last)) names.push(last);
+
+  let mapReached = false;
   let nominatimDown = false;
   let photonDown = false;
-  const streetLine = input.number ? `${input.number} ${input.street}` : input.street;
-  const nominatim =
-    'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&countrycodes=br' +
-    `&street=${encodeURIComponent(streetLine)}&city=${encodeURIComponent(input.city)}`;
   try {
-    const list = await cached(nominatim, async () => {
-      const { status, body } = await getJson<NominatimPlace[]>(nominatim);
-      if (status !== 200) throw new Error('nominatim ' + status);
-      return body ?? [];
-    });
-    const best = bestPlace(
-      list
-        .filter((x) => !x.address?.['ISO3166-2-lvl4'] || x.address['ISO3166-2-lvl4'] === `BR-${input.uf}`)
-        .filter((x) => !x.address?.road || sameStreet(x.address.road, input.street))
-        .map((x) => ({
-          p: point(x.lat, x.lon) as GeoPoint,
-          neighborhoods: NEIGHBORHOOD_KEYS.map((k) => x.address?.[k] ?? '').filter(Boolean),
-          postcode: (x.address?.postcode ?? '').replace(/\D/g, ''),
-          house: Boolean(x.address?.house_number) || x.addresstype === 'building' || x.category === 'building'
-        }))
-        .filter((x) => x.p),
-      input
-    );
-    if (best) return { point: best.p, precision: input.number && best.house ? 'numero' : 'rua' };
+    for (const [i, name] of names.entries()) {
+      // The number goes with the first name only: a house is asked once.
+      const line = q.number && i === 0 ? `${q.number} ${name}` : name;
+      const found = await decide(
+        fromNominatim(
+          await nominatim<NominatimPlace>(
+            `limit=40&dedupe=0&layer=address&street=${encodeURIComponent(line)}&city=${city}`
+          ),
+          q.uf
+        )
+      );
+      mapReached = true;
+      if (found) return answer(found);
+    }
   } catch {
     // Nominatim out or slow: Photon has the same map.
     nominatimDown = true;
   }
   try {
-    const q = `${input.street}${input.number ? ' ' + input.number : ''}, ${input.neighborhood}, ${input.city}`;
-    const { body } = await getJson<{ features?: PhotonFeature[] }>(
-      photonUrl(q, input.cityCentre, ['house', 'street'], 10)
-    );
-    const best = bestPlace(
-      inCity(body?.features, input.city, input.cityCentre)
-        .filter((f) =>
-          f.properties?.housenumber
-            ? sameStreet(f.properties.street ?? '', input.street)
-            : sameStreet(f.properties?.name ?? '', input.street)
-        )
-        .map((f) => ({
-          p: point(f.geometry?.coordinates?.[1], f.geometry?.coordinates?.[0]) as GeoPoint,
-          neighborhoods: [f.properties?.district ?? '', f.properties?.locality ?? ''].filter(Boolean),
-          postcode: (f.properties?.postcode ?? '').replace(/\D/g, ''),
-          house: Boolean(f.properties?.housenumber)
-        })),
-      input
-    );
-    if (best) return { point: best.p, precision: input.number && best.house ? 'numero' : 'rua' };
+    const text = `${q.street}${q.number ? ' ' + q.number : ''}, ${q.neighborhood}, ${q.city}`;
+    const url = photonUrl(text, q.cityCentre, ['house', 'street'], 15);
+    const { body } = await cached(url, () => getJson<{ features?: PhotonFeature[] }>(url));
+    mapReached = true;
+    const found = await decide(fromPhoton(inCity(body?.features, q.city, q.cityCentre)));
+    if (found) return answer(found);
   } catch {
     // the map is out: the CEP's point
     photonDown = true;
   }
   if (input.cepPoint) return { point: input.cepPoint, precision: 'cep' };
+  // The neighbourhood's centre beats a street of the same name away from it (another district's).
+  const centre = mapReached ? await hoodCentre() : null;
+  if (centre) return { point: centre, precision: 'bairro' };
+  if (loose) return answer(loose);
   // AUD-028: both maps down: the house is placed at the city's centre, and the caller says so.
   return { point: input.cityCentre, precision: 'cidade', degraded: nominatimDown && photonDown };
 }

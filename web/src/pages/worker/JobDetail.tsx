@@ -1,3 +1,6 @@
+// U78: the job's page, redone — the photo framed under the header (U81: as it was before U78), the company and the
+// facts in clean cards, then "Sobre o bico", "O que levar" and the map. The price and the one action stay at hand:
+// a frosted bar on the phone, a sticky card on the computer. Texts and flows are the same as before (U58).
 import type { ReactNode } from 'react';
 import { ApplicationStatusCard } from './ApplicationStatusCard';
 import { BackBar } from '../../components/BackBar';
@@ -27,8 +30,9 @@ import {
   currentWorker,
   getJob,
   jobState,
-  unavailableText,
-  workerHome
+  myAddress,
+  myAddressKnown,
+  unavailableText
 } from '../../services/selectors';
 import { formatPay } from '../../utils/format';
 import { jobTitle } from '../../services/catalog';
@@ -70,6 +74,7 @@ export default function JobDetail({ params }: ScreenProps) {
     showToast('Candidatura cancelada');
     navigate('/minhas-candidaturas');
   });
+
   if (query.status !== 'ready')
     return (
       <ScreenLoading
@@ -94,8 +99,11 @@ export default function JobDetail({ params }: ScreenProps) {
   const total = jobPayTotal(job);
   // Z06: the street and number only for the company and the worker it picked or hired.
   const exact = canSeeExactAddress(db, job) && Boolean(job.address.street);
+  const title = jobTitle(job);
+  const free = role === 'trabalhador' && !application && !unavailable;
+  const people = job.slots ?? 1;
 
-  // Built fresh for each placement: the phone's sticky bottom bar and the desktop summary card.
+  // Built fresh for each placement: the phone's bottom bar and the desktop summary card.
   const actions = () =>
     role === 'trabalhador' ? (
       <>
@@ -106,6 +114,7 @@ export default function JobDetail({ params }: ScreenProps) {
               size="lg"
               fullWidth
               variant="secondary"
+              className="rounded-xl"
               onClick={() => setUi({ confirmCancel: true })}
             />
           ) : (
@@ -114,17 +123,28 @@ export default function JobDetail({ params }: ScreenProps) {
               size="lg"
               fullWidth
               variant="secondary"
+              className="rounded-xl"
               onClick={() => navigate('/minhas-candidaturas')}
             />
           )
         ) : unavailable ? (
-          <Button label="Ver outros bicos" size="lg" fullWidth variant="secondary" onClick={() => navigate('/mural')} />
+          <Button
+            label="Ver outros bicos"
+            size="lg"
+            fullWidth
+            variant="secondary"
+            className="rounded-xl"
+            onClick={() => navigate('/mural')}
+          />
         ) : (
-          <Button label="Quero esse bico" size="lg" fullWidth onClick={() => navigate('/confirmar/' + job.id)} />
+          <Button
+            label="Quero esse bico"
+            size="lg"
+            fullWidth
+            className="rounded-xl shadow-[0_6px_16px_-6px_rgb(var(--c-brand-500)/0.55)]"
+            onClick={() => navigate('/confirmar/' + job.id)}
+          />
         )}
-        {!application && !unavailable ? (
-          <span className="text-center text-xs text-concrete-500">Você não paga nada para se candidatar</span>
-        ) : null}
       </>
     ) : null;
 
@@ -151,146 +171,185 @@ export default function JobDetail({ params }: ScreenProps) {
           </>
         }
       />
-      <div className="flex flex-col gap-4 px-4 sm:px-0 py-4 pb-28 lg:pb-4 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-10">
-        <div className="flex flex-col gap-4 lg:gap-6">
-          {invite && invite.status === 'pendente' && !application && !unavailable ? (
-            <Card padding="md" className="border-brand-200">
-              <div className="flex flex-col gap-3">
-                <div className="flex gap-2.5 items-start">
-                  <Icon name="mail" size={20} color="var(--text-brand)" />
-                  <span className="text-concrete-900">
-                    <strong>{company.name}</strong> convidou você para essa vaga.
-                  </span>
-                </div>
-                {answer.error ? <FieldError message={answer.error} /> : null}
-                <div className="flex gap-2">
-                  <Button
-                    label="Recusar"
-                    variant="secondary"
-                    className="flex-1"
-                    loading={answer.loading}
-                    onClick={() =>
-                      void answer
-                        .run(job.id, false)
-                        .then((ok) => ok && showToast('Convite recusado. Avisamos a empresa.'))
-                    }
-                  />
-                  <Button
-                    label="Aceitar convite"
-                    className="flex-[1.4]"
-                    loading={answer.loading}
-                    onClick={() => void answer.run(job.id, true).then((ok) => ok && navigate('/enviado/' + job.id))}
-                  />
-                </div>
-              </div>
-            </Card>
-          ) : null}
-          {application ? <ApplicationStatusCard app={application} /> : null}
 
-          {/* U58: the photo on its own, then plain sections split by thin lines — nothing said twice. */}
+      <div className="flex flex-col px-4 py-4 sm:px-6 lg:px-0 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-12">
+        <div className="flex flex-col min-w-0">
+          {/* U81: the photo framed, with rounded corners, under the header — as it was before U78. */}
           <PhotoCarousel job={job} className="h-72 sm:h-80 lg:h-[26rem] rounded-2xl overflow-hidden" />
 
-          <header className="flex flex-col gap-1">
-            <h1 className="font-display font-bold text-[1.625rem] leading-tight text-concrete-900">{jobTitle(job)}</h1>
-            <p className="text-concrete-600">{placeText(job)}</p>
-          </header>
+          <div className="flex flex-col gap-6 pt-5 pb-8 lg:pt-8 lg:pb-4">
+            <header className="flex flex-col gap-2.5">
+              {job.urgent || people > 1 ? (
+                <div className="flex flex-wrap gap-2">
+                  {job.urgent ? <Chip icon="zap" label="Urgente" tone="warning" /> : null}
+                  {people > 1 ? <Chip icon="users" label={`Precisa de ${people} pessoas`} /> : null}
+                </div>
+              ) : null}
+              <h1 className="font-display font-bold text-[1.75rem] sm:text-[2rem] leading-[1.15] tracking-[-0.01em] text-concrete-900 text-balance">
+                {title}
+              </h1>
+              <p className="flex items-center gap-1.5 text-concrete-600">
+                <Icon name="map-pin" size={18} color="var(--text-subtle)" />
+                <span className="min-w-0">{placeText(job)}</span>
+              </p>
+            </header>
 
-          {unavailable && role === 'trabalhador' ? (
-            <div
-              role="status"
-              className="flex items-start gap-2.5 p-3.5 rounded-card bg-warning-50 border border-warning-100"
-            >
-              <Icon name="circle-alert" size={20} color="var(--amber-500)" />
-              <div className="flex flex-col gap-0.5">
-                <span className="font-semibold text-concrete-900">{unavailable.title}</span>
-                <span className="text-sm text-concrete-700">{unavailable.text}</span>
+            {invite && invite.status === 'pendente' && !application && !unavailable ? (
+              <Card padding="md" className="border-brand-200 rounded-2xl">
+                <div className="flex flex-col gap-3">
+                  <div className="flex gap-2.5 items-start">
+                    <Icon name="mail" size={20} color="var(--text-brand)" />
+                    <span className="text-concrete-900">
+                      <strong>{company.name}</strong> convidou você para essa vaga.
+                    </span>
+                  </div>
+                  {answer.error ? <FieldError message={answer.error} /> : null}
+                  <div className="flex gap-2">
+                    <Button
+                      label="Recusar"
+                      variant="secondary"
+                      className="flex-1"
+                      loading={answer.loading}
+                      onClick={() =>
+                        void answer
+                          .run(job.id, false)
+                          .then((ok) => ok && showToast('Convite recusado. Avisamos a empresa.'))
+                      }
+                    />
+                    <Button
+                      label="Aceitar convite"
+                      className="flex-[1.4]"
+                      loading={answer.loading}
+                      onClick={() => void answer.run(job.id, true).then((ok) => ok && navigate('/enviado/' + job.id))}
+                    />
+                  </div>
+                </div>
+              </Card>
+            ) : null}
+            {application ? <ApplicationStatusCard app={application} /> : null}
+
+            {unavailable && role === 'trabalhador' ? (
+              <div
+                role="status"
+                className="flex items-start gap-3 p-4 rounded-2xl bg-warning-50 border border-warning-100"
+              >
+                <Icon name="circle-alert" size={20} color="var(--amber-500)" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-semibold text-concrete-900">{unavailable.title}</span>
+                  <span className="text-sm text-concrete-700">{unavailable.text}</span>
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <Divider />
-          <button
-            type="button"
-            className="group flex items-center gap-3 text-left rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-brand-100"
-            onClick={() => navigate('/construtora/' + company.id)}
-          >
-            <span className={cx('w-12 h-12 shrink-0', AVATAR_FRAME)}>
-              <CompanyAvatar company={company} className="w-full h-full" />
-            </span>
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-              <span className="font-semibold text-concrete-900 truncate">{company.name}</span>
-              <Rating value={company.rating} count={company.reviewCount} />
-            </span>
-            <span className="shrink-0 inline-flex items-center gap-0.5 text-sm font-semibold text-concrete-700 group-hover:text-concrete-900">
-              Ver perfil
-              <Icon name="chevron-right" size={18} />
-            </span>
-          </button>
+            <button
+              type="button"
+              className="group flex items-center gap-3.5 p-3.5 text-left rounded-2xl bg-concrete-0 border border-concrete-200 transition-[border-color,box-shadow] duration-150 hover:border-concrete-300 hover:shadow-raised outline-none focus-visible:ring-4 focus-visible:ring-brand-100"
+              onClick={() => navigate('/construtora/' + company.id)}
+            >
+              <span className={cx('w-12 h-12 shrink-0', AVATAR_FRAME)}>
+                <CompanyAvatar company={company} className="w-full h-full" />
+              </span>
+              <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className="font-semibold text-concrete-900 line-clamp-2 break-words">
+                  {company.name}
+                  {company.verified ? (
+                    <span className="inline-flex align-[-0.2em] ml-1.5" title="Empresa verificada">
+                      <Icon name="badge-check" size={18} color="var(--text-brand)" />
+                      <span className="sr-only">Empresa verificada</span>
+                    </span>
+                  ) : null}
+                </span>
+                <Rating value={company.rating} count={company.reviewCount} />
+              </span>
+              {/* On a phone the name needs the room: the arrow alone says it opens (the words stay for the reader). */}
+              <span className="shrink-0 inline-flex items-center justify-center gap-0.5 w-9 h-9 rounded-full bg-concrete-100 text-concrete-700 group-hover:bg-concrete-200 sm:w-auto sm:h-auto sm:bg-transparent sm:text-sm sm:font-semibold sm:text-brand-600 sm:group-hover:bg-transparent">
+                <span className="sr-only sm:not-sr-only">Ver perfil</span>
+                <Icon name="chevron-right" size={18} />
+              </span>
+            </button>
 
-          <Divider />
-          <div className="flex flex-col gap-5">
-            <Highlight
-              icon="wallet"
-              main={total == null ? 'Valor a combinar' : `${formatBRL(total)} no total`}
-              sub={job.pay == null ? undefined : `${durationText(job)} de ${formatBRL(job.pay)}`}
-            />
-            <Highlight icon="calendar" main={whenText(job)} sub={days ? daysSub(days) : undefined} />
-            {placeType ? <Highlight icon="house" main={placeType} sub="Tipo do local" /> : null}
-            <Highlight icon="hand-coins" main={paymentText(job)} sub="Combinado direto com a empresa" />
-          </div>
+            <ul className="flex flex-col rounded-2xl bg-concrete-0 border border-concrete-200 divide-y divide-concrete-200/70">
+              <Fact
+                icon="wallet"
+                main={total == null ? 'Valor a combinar' : `${formatBRL(total)} no total`}
+                sub={job.pay == null ? undefined : `${durationText(job)} de ${formatBRL(job.pay)}`}
+              />
+              <Fact icon="calendar" main={whenText(job)} sub={days ? daysSub(days) : undefined} />
+              {placeType ? <Fact icon="house" main={placeType} sub="Tipo do local" /> : null}
+              <Fact icon="hand-coins" main={paymentText(job)} sub="Combinado direto com a empresa" />
+            </ul>
 
-          {job.description ? (
-            <>
-              <Divider />
+            {free ? (
+              <p className="flex items-center gap-2 -mt-2 px-1 text-sm text-concrete-600 lg:hidden">
+                <Icon name="shield-check" size={18} color="var(--green-500)" />
+                Você não paga nada para se candidatar
+              </p>
+            ) : null}
+
+            {job.description ? (
               <Section title="Sobre o bico">
-                <p className="text-concrete-700 leading-relaxed whitespace-pre-line">{job.description}</p>
+                <p className="text-concrete-700 text-[1.0625rem] leading-relaxed whitespace-pre-line">
+                  {job.description}
+                </p>
               </Section>
-            </>
-          ) : null}
+            ) : null}
 
-          {/* W04: nothing to bring, no empty section. */}
-          {job.requirements.length ? (
-            <>
-              <Divider />
+            {/* W04: nothing to bring, no empty section. */}
+            {job.requirements.length ? (
               <Section title="O que levar">
                 <ul className="flex flex-col gap-3">
                   {job.requirements.map((r) => (
                     <li key={r} className="flex gap-3 items-start text-concrete-700">
-                      <Icon name="check" size={20} color="var(--text-brand)" />
+                      <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-50 text-brand-600">
+                        <Icon name="check" size={16} />
+                      </span>
                       <span>{r}</span>
                     </li>
                   ))}
                 </ul>
               </Section>
-            </>
-          ) : null}
-
-          <Divider />
-          {/* U53/U57: the map — the job's place and the worker's saved address, with the road between them. */}
-          <Section title="Onde vai ser">
-            <JobMap
-              job={{ lat: job.address.lat, lon: job.address.lon }}
-              place={exact ? fullAddressText(job) : placeText(job)}
-              home={role === 'trabalhador' ? workerHome(db) : null}
-              askHome={role === 'trabalhador'}
-            />
-            {/* AUD-002: a house or apartment shows only the area until the company approves. */}
-            {!exact && role === 'trabalhador' ? (
-              <p className="text-sm text-concrete-500">O endereço completo aparece quando a empresa aprovar você.</p>
             ) : null}
-          </Section>
+
+            {/* U53/U57/U76: the map — the job's place and the worker's saved address, with the road between them. */}
+            <Section title="Onde vai ser">
+              <JobMap
+                jobId={job.id}
+                job={{ lat: job.address.lat, lon: job.address.lon }}
+                place={exact ? fullAddressText(job) : placeText(job)}
+                home={role === 'trabalhador' ? myAddress(db) : null}
+                askHome={role === 'trabalhador' && myAddressKnown(db)}
+              />
+              {/* AUD-002: a house or apartment shows only the area until the company approves. */}
+              {!exact && role === 'trabalhador' ? (
+                <p className="text-sm text-concrete-500">O endereço completo aparece quando a empresa aprovar você.</p>
+              ) : null}
+            </Section>
+          </div>
         </div>
 
         <aside className="hidden lg:block lg:sticky lg:top-28">
-          <div className="flex flex-col gap-5 p-6 bg-concrete-0 rounded-2xl border border-concrete-200 shadow-float">
+          <div className="flex flex-col gap-5 p-6 rounded-3xl bg-concrete-0 border border-concrete-200 shadow-float">
             <Price job={job} total={total} large />
-            {actions()}
+            <div className="flex items-start gap-3 py-4 border-y border-concrete-200 text-sm">
+              <Icon name="calendar" size={20} color="var(--text-subtle)" />
+              <span className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-semibold text-concrete-900">{whenText(job)}</span>
+                <span className="text-concrete-600">{placeText(job)}</span>
+              </span>
+            </div>
+            <div className="flex flex-col gap-2">{actions()}</div>
+            {free ? (
+              <span className="flex items-center justify-center gap-1.5 text-xs text-concrete-500">
+                <Icon name="shield-check" size={16} color="var(--green-500)" />
+                Você não paga nada para se candidatar
+              </span>
+            ) : null}
           </div>
         </aside>
       </div>
 
       {/* The phone's bottom bar: the price and the one action; once applied, the action alone. */}
-      <div className="sticky bottom-0 px-4 sm:px-0 py-3 bg-concrete-0 border-t border-concrete-200 lg:hidden">
+      <div className="sticky bottom-0 z-20 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-concrete-0/90 backdrop-blur-xl border-t border-concrete-200/80 shadow-[0_-8px_24px_-12px_rgba(16,24,40,0.18)] sm:px-6 lg:hidden">
         {role !== 'trabalhador' ? (
           <Price job={job} total={total} />
         ) : application || unavailable ? (
@@ -298,9 +357,7 @@ export default function JobDetail({ params }: ScreenProps) {
         ) : (
           <div className="flex items-center gap-4">
             <Price job={job} total={total} />
-            <div className="flex-1 min-w-0">
-              <Button label="Quero esse bico" size="lg" fullWidth onClick={() => navigate('/confirmar/' + job.id)} />
-            </div>
+            <div className="flex-1 min-w-0">{actions()}</div>
           </div>
         )}
       </div>
@@ -324,28 +381,39 @@ export default function JobDetail({ params }: ScreenProps) {
   );
 }
 
-function Divider() {
-  return <hr className="border-0 border-t border-concrete-200" />;
+/** A small label over the title ("Urgente", "Precisa de 2 pessoas"). */
+function Chip({ icon, label, tone = 'neutral' }: { icon: IconName; label: string; tone?: 'neutral' | 'warning' }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[0.8125rem] font-semibold',
+        tone === 'warning' ? 'bg-warning-50 text-warning-600' : 'bg-concrete-100 text-concrete-700'
+      )}
+    >
+      <Icon name={icon} size={14} />
+      {label}
+    </span>
+  );
 }
 
-/** One fact of the job: a line icon, the fact in bold and a quiet line under it. */
-function Highlight({ icon, main, sub }: { icon: IconName; main: string; sub?: string }) {
+/** One fact of the job: the icon in a soft tile, the fact in bold and a quiet line under it. */
+function Fact({ icon, main, sub }: { icon: IconName; main: string; sub?: string }) {
   return (
-    <div className="flex items-start gap-4">
-      <span className="pt-0.5 shrink-0">
-        <Icon name={icon} size={24} color="var(--text-strong)" />
+    <li className="flex items-center gap-4 px-4 py-3.5">
+      <span className="shrink-0 inline-flex items-center justify-center w-11 h-11 rounded-xl bg-brand-50 text-brand-600">
+        <Icon name={icon} size={22} />
       </span>
       <span className="flex flex-col min-w-0">
         <span className="font-semibold text-concrete-900">{main}</span>
         {sub ? <span className="text-sm text-concrete-600">{sub}</span> : null}
       </span>
-    </div>
+    </li>
   );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3.5 pt-6 border-t border-concrete-200">
       <h2 className="font-display font-bold text-xl text-concrete-900">{title}</h2>
       {children}
     </section>
@@ -368,11 +436,15 @@ function Price({
   return (
     <div className="flex flex-col min-w-0">
       <span className="whitespace-nowrap text-concrete-900">
-        <span className={cx('font-bold', large ? 'text-3xl' : 'text-xl')}>{formatPay(job.pay)}</span>
+        <span
+          className={cx('font-display font-bold tracking-[-0.01em]', large ? 'text-[2rem] leading-none' : 'text-2xl')}
+        >
+          {formatPay(job.pay)}
+        </span>
         {job.pay == null ? null : <span className="text-concrete-600"> / diária</span>}
       </span>
       {total != null && job.diarias > 1 ? (
-        <span className="text-sm text-concrete-600 whitespace-nowrap">
+        <span className={cx('text-sm text-concrete-600 whitespace-nowrap', large ? 'mt-1.5' : '')}>
           <strong className="font-semibold text-concrete-900">{formatBRL(total)}</strong> no total
         </span>
       ) : null}
