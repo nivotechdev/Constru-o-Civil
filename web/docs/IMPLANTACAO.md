@@ -1,4 +1,11 @@
-# Implantação na produção (R09)
+# Implantação na produção (R09, atualizado em 04/12/2026 — L82)
+
+> **Estado conferido ao vivo em 04/12/2026:** a produção tem 54 linhas no histórico (até `x23` + `habilitar_pg_net`),
+> 8 funções na versão 1 (anteriores ao L05), 4 contas de teste dos sócios, 0 vagas, Vault com `nivotech_documento_key`,
+> `bicos_cleanup_url` e `bicos_cleanup_secret`, `app_config.storage_public_base` certo, `pg_net` no `public`.
+> Faltam **49 migrations** (`lanc06` … `u82`) e 3 funções (`verificar-cadastro`, `entrar-com-firebase`,
+> `calcular-rota`). O domínio da marca Valorjob **ainda não foi decidido**: onde abaixo está `bicos.nivotech.com.br`,
+> use o domínio escolhido.
 
 Projeto **`ppnxdajiihsjaojxokzh`**. Cada passo que muda a produção só roda depois do **"pode"** do responsável para
 **aquele** passo; a IA mostra o comando/SQL exato antes e cola a prova depois. Ordem obrigatória — não pular.
@@ -44,9 +51,16 @@ Edge Functions › Secrets (ou `npx supabase secrets set --project-ref ppnxdajii
 
 ## 4. Migrations novas, uma por vez 🔁/⛔
 
-Na ordem de `supabase/APLICAR.md`, **#39 a #50** (`lanc06`, `lanc07`, `habilitar_pg_net` (já está lá — só confere),
-`lanc09`, `lanc10`, `lanc12`, `lanc13`, `r03`, `r04`, `u01`, `u06`, `u10`, `u12`), cada uma com a consulta de conferência dela logo depois.
-**`lanc10_link_publico` só junto com o passo 7** (o front antigo chama a RPC com outro parâmetro).
+Na ordem dos arquivos de `supabase/migrations/` (APLICAR.md #39 em diante): `lanc06`, `lanc07`, `habilitar_pg_net`
+(já está lá — só confere), `lanc09`, `lanc10`, `lanc12`, `lanc13`, `r03`, `r04`, os `u01`…`u67`, os 22 `aud*` e o
+`piloto_enxuto` da rodada FIX (02/11) e o `u82` — cada uma com a consulta de conferência dela logo depois. O
+`APLICAR-TUDO.sql` (gerado) tem todas na ordem, numa transação só, para quem preferir colar no SQL Editor.
+**`lanc10_link_publico` e as `u*`/`aud*` só junto com o passo 7** (o front antigo chama as RPCs com outros parâmetros):
+na prática, banco e front sobem na mesma janela (decisão 18 da auditoria).
+
+Nenhuma das `aud*` precisa de segredo novo para rodar: sem `nivotech_documento_pepper` no Vault o AUD-019 segue com
+SHA-256 (criar a chave depois e rodar `select public.rehash_document_hashes();`); o `piloto_enxuto` deixa impulsionar e
+selfie desligados até `app_config` dizer `sim`.
 
 | Migration | Desfazer                                                                                                                                                                                                                           |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,10 +80,11 @@ Na ordem de `supabase/APLICAR.md`, **#39 a #50** (`lanc06`, `lanc07`, `habilitar
 **Conferir no fim**: `conferir-migrations.sh` contra a produção = igual aos arquivos; `get_advisors` (security e
 performance) igual ao "Esperado" de `docs/ADVISORS.md`; `select * from public.cron_health();` sem falha.
 
-## 5. Republicar as 8 funções 🔁
+## 5. Publicar as 11 funções 🔁 (8 republicadas + `verificar-cadastro`, `entrar-com-firebase`, `calcular-rota`)
 
 `SUPABASE_ACCESS_TOKEN=… STAGING_REF=ppnxdajiihsjaojxokzh CONFIRMO_PRODUCAO=sim ./scripts/staging/publicar-funcoes.sh`
-(as 3 servidor-a-servidor com `--no-verify-jwt`).
+(as 3 servidor-a-servidor com `--no-verify-jwt`). Segredos novos: `FIREBASE_PROJECT_ID` (login com Google/celular);
+`GOOGLE_MAPS_API_KEY` só se ligarem o Google (sem ela `calcular-rota` responde 503 e o app usa as rotas gratuitas).
 
 **Conferir** (uma chamada cada, resposta esperada):
 
