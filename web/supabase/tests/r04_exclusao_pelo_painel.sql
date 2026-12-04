@@ -45,7 +45,7 @@ select pg_temp.ok(not exists (select 1 from public.identity_submissions where wo
 select pg_temp.ok(not exists (select 1 from public.applications where worker_id = '94000000-0000-0000-0000-0000000000a1'),
                   'U24: a trabalhadora saiu de todos os bicos');
 select pg_temp.ok(exists (select 1 from public.notifications where company_id = '94000000-0000-0000-0000-0000000000c2'
-                            and title = 'Um trabalhador saiu da Bicos'), 'construtora que fica foi avisada');
+                            and title = 'Um trabalhador saiu da Valorjob'), 'construtora que fica foi avisada');
 select pg_temp.ok(not exists (select 1 from public.jobs where id = (select v from t_ids where k = 'j1')),
                   'U24: vaga da construtora apagada');
 select pg_temp.ok(not exists (select 1 from public.applications where job_id = (select v from t_ids where k = 'j1')),

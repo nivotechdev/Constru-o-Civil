@@ -81,7 +81,7 @@ select pg_temp.ok(not exists (select 1 from public.saved_jobs where worker_id = 
                   and not exists (select 1 from public.job_alerts where worker_id = '95000000-0000-0000-0000-0000000000a2'),
                   'vagas salvas, publicações e alertas apagados');
 select pg_temp.ok(exists (select 1 from public.notifications where company_id = '95000000-0000-0000-0000-0000000000c2'
-                            and title = 'Um trabalhador saiu da Bicos'), 'a construtora do bico foi avisada');
+                            and title = 'Um trabalhador saiu da Valorjob'), 'a construtora do bico foi avisada');
 select pg_temp.ok(not exists (select 1 from public.accounts where id in ('95000000-0000-0000-0000-0000000000a2',
                                                                          '95000000-0000-0000-0000-0000000000c1')),
                   'logins apagados');

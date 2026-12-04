@@ -2805,3 +2805,21 @@ sempre só a marca. O `og:title` (prévia ao compartilhar o link) continua com a
   denunciar) e a foto com margem e cantos arredondados, na mesma altura de antes (`h-72 sm:h-80 lg:h-[26rem]`); o
   `PhotoCarousel` está igual ao de antes do U78. O resto da página nova (empresa e fatos em cartões, mapa, barra de
   baixo, cartão do computador) continua.
+
+## L82 — Junção da rodada FIX com a marca Valorjob (04/12/2026)
+
+A rodada FIX (AUD-001…140, branch `claude/correcao`, blocos 0–2) nunca tinha entrado no `master`, que seguiu com o
+U70–U81. As duas foram juntadas na branch `claude/lancamento` e levadas ao `master` com o CI verde. Um conflito era
+de decisão, não de código: a decisão 5 da auditoria (02/11) tirou a rota de carro porque a casa ia a servidores de rota
+que a Política não citava; o U76/U80 (05/11) pediu a distância a pé, que usa esses servidores. Os sócios escolheram
+(04/12) manter a distância a pé e declarar os serviços na Política (versão 3.1 dos dois textos, todos aceitam de novo).
+O `noRouteProvider.test.ts` passou a conferir isso: a Política cita cada serviço de rota usado, a CSP os lista e só
+`services/route.ts` chama um deles. Com o Google ligado, `calcular-rota` respeita o AUD-002: sem endereço aberto
+(comércio, empresa dona ou aprovado), devolve só a distância e o tempo, sem o caminho e sem o ponto de chegada.
+
+## U82 — Marca Valorjob nas mensagens do banco
+
+Avisos e erros escritos pelas funções do banco ainda diziam "da Bicos". A migration `u82_marca_no_banco` reescreve só
+essa marca em cada função do `public` (`pg_get_functiondef` + `CREATE OR REPLACE`, que mantém dono, grants e
+`security definer`), sem mexer em "bicos" como palavra comum nem nos nomes internos (cron `bicos-…`, Vault). Avisos já
+gravados ficam como estão. Teste `u82_marca_no_banco.sql`.
