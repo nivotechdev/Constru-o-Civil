@@ -226,6 +226,28 @@ describe('remote: sign-in and sign-up', () => {
     expect(m.store.getDb().workers['u-ana'].whatsapp).toBe('11988887777');
   });
 
+  it('L83: a right password with no Valorjob account says so (not "check your internet") and leaves no session', async () => {
+    const signedOut: unknown[] = [];
+    const m = await load(
+      server('ana', {
+        tables: { accounts: [] },
+        rpc: { ensure_my_account: () => ({ data: null, error: { code: 'BC404', message: 'x' } }) },
+        auth: {
+          signOut: (args: unknown) => {
+            signedOut.push(args);
+            return { error: null };
+          }
+        }
+      })
+    );
+    await expect(m.auth.signIn('ana@exemplo.com', 'segredo123')).rejects.toMatchObject({
+      code: 'nao_encontrado',
+      message: expect.stringContaining('não foi terminado')
+    });
+    expect(signedOut).toContainEqual({ scope: 'local' });
+    expect(m.store.getSession()).toBeNull();
+  });
+
   it("can't tell a wrong password from an unknown e-mail; an unconfirmed e-mail is told, with the link again (Y19)", async () => {
     let m = await load(
       server('ana', {

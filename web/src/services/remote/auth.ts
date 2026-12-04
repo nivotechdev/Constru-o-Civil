@@ -18,6 +18,7 @@ import {
   isOAuthUser,
   isRecovering,
   leaveSession,
+  MissingAccountError,
   setRecovering
 } from './session';
 
@@ -45,6 +46,7 @@ async function captchaToken(captcha: CaptchaSource): Promise<string | undefined>
   return token;
 }
 
+const MISSING_ACCOUNT = 'O cadastro desse e-mail não foi terminado. Fale com o suporte pela Ajuda para resolver.';
 const TOO_MANY = 'Muitas tentativas. Espere 15 minutos e tente de novo, ou toque em "Esqueci minha senha".';
 
 /**
@@ -115,7 +117,18 @@ export async function signIn(identifier: string, password: string, captcha: Capt
     if (code === 'captcha_failed') throw serviceError('validacao', NOT_A_ROBOT);
     throw toServiceError(result.error);
   }
-  return { ok: true, role: await enterSession(result.data.user) };
+  try {
+    return { ok: true, role: await enterSession(result.data.user) };
+  } catch (e) {
+    // L83: the password is right but the sign-up never finished (no Valorjob account for this login). It is not the
+    // connection: leave the half session and say what happened.
+    if (e instanceof MissingAccountError) {
+      await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      await leaveSession();
+      throw serviceError('nao_encontrado', MISSING_ACCOUNT);
+    }
+    throw e;
+  }
 }
 
 export async function signOut(): Promise<void> {

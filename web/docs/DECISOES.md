@@ -2823,3 +2823,12 @@ Avisos e erros escritos pelas funções do banco ainda diziam "da Bicos". A migr
 essa marca em cada função do `public` (`pg_get_functiondef` + `CREATE OR REPLACE`, que mantém dono, grants e
 `security definer`), sem mexer em "bicos" como palavra comum nem nos nomes internos (cron `bicos-…`, Vault). Avisos já
 gravados ficam como estão. Teste `u82_marca_no_banco.sql`.
+
+## L83 — Login de conta sem cadastro terminado
+
+Achado no teste manual de 04/12/2026: com a senha certa mas sem a linha em `accounts` (cadastro que parou no meio), o
+login mostrava "Não deu para entrar agora. Confira sua internet" e deixava a sessão do Auth aberta pela metade.
+`signIn` agora fecha essa sessão e diz o que houve ("O cadastro desse e-mail não foi terminado. Fale com o suporte pela
+Ajuda"). O suporte, porque o e-mail confirmado conta como usado no cadastro (`signup_taken`) e a pessoa não conseguiria
+recomeçar sozinha. Teste em `remote.test.ts`. O U82 também passou a trocar "A Bicos"/"a Bicos" (ficava "A Bicos é só
+para maiores de 18 anos").

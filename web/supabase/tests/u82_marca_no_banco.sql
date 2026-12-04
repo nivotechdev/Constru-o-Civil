@@ -3,7 +3,7 @@ begin;
 select pg_temp.ok(
   not exists (
     select 1 from pg_proc p
-     where p.pronamespace = 'public'::regnamespace and p.prosrc ~ '(da|na|pela|à) Bicos'
+     where p.pronamespace = 'public'::regnamespace and p.prosrc ~ '\m(da|na|pela|à|[Aa]) Bicos\M'
   ),
   'nenhuma função com a marca antiga'
 );
