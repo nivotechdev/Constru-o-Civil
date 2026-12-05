@@ -12,7 +12,16 @@ import type { NotificationKind, Role } from '../../types/models';
 import type { TableRow } from '../../types/supabase';
 import { clearQueries, refreshCandidacies, runQuery } from '../queries';
 import { currentPath, navigate, replaceUrl, resetHistory, routeUrl } from '../router';
-import { clearSessionData, getDb, getSession, setSessionAccount, setUI, updateAccount, upsertAccount } from '../store';
+import {
+  clearSessionData,
+  getDb,
+  getSession,
+  isSessionOver,
+  setSessionAccount,
+  setUI,
+  updateAccount,
+  upsertAccount
+} from '../store';
 import { showToast } from '../toast';
 import { db, request, SESSION_ENDED, setSessionEndedHandler } from './client';
 import {
@@ -271,6 +280,15 @@ function applyTheme(accountId: string, theme: 'claro' | 'escuro' | undefined): v
   if (theme && getDb().accounts[accountId]?.theme !== theme) updateAccount(accountId, { theme });
 }
 
+/**
+ * L84: after a sign-out the store refuses every answer (AUD-029) until a session starts. The account just loaded IS
+ * the new session: open it right before putting its rows, or they are dropped and the sign-in lands back on the login
+ * (only the second try worked). Same tick as the `apply` that follows, so no screen sees the account without its rows.
+ */
+function openSessionFor(accountId: string): void {
+  if (isSessionOver()) setSessionAccount(accountId);
+}
+
 async function loadSession(user: User): Promise<Role> {
   const client = await db();
   const readAccount = () =>
@@ -303,6 +321,7 @@ async function loadSession(user: User): Promise<Role> {
       theme,
       address
     ]);
+    openSessionFor(account.id);
     apply(
       putAccount(account, chosen),
       putWorkers([worker], undefined, account.id),
@@ -321,6 +340,7 @@ async function loadSession(user: User): Promise<Role> {
       theme,
       address
     ]);
+    openSessionFor(account.id);
     apply(
       putAccount(account, chosen),
       putCompanies([company], undefined, account.id),

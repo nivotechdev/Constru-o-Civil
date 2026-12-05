@@ -226,6 +226,16 @@ describe('remote: sign-in and sign-up', () => {
     expect(m.store.getDb().workers['u-ana'].whatsapp).toBe('11988887777');
   });
 
+  it('L84: signing out and in again works on the first try (the new account is not dropped as a late answer)', async () => {
+    const m = await load(server('ana'));
+    expect(await m.auth.signIn('ana@exemplo.com', 'segredo123')).toEqual({ ok: true, role: 'trabalhador' });
+    await m.auth.signOut();
+    expect(m.store.getSession()).toBeNull();
+    expect(await m.auth.signIn('ana@exemplo.com', 'segredo123')).toEqual({ ok: true, role: 'trabalhador' });
+    expect(m.store.getSession()).toMatchObject({ accountId: 'u-ana', role: 'trabalhador', profileComplete: true });
+    expect(m.store.getDb().workers['u-ana']).toBeDefined();
+  });
+
   it('L83: a right password with no Valorjob account says so (not "check your internet") and leaves no session', async () => {
     const signedOut: unknown[] = [];
     const m = await load(
