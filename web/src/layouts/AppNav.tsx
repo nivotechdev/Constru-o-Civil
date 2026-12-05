@@ -296,7 +296,7 @@ function TopBar({ role, items, active, account }: TopBarProps) {
                     <div className="flex flex-col min-w-0">
                       <span className="font-semibold text-concrete-900 truncate">{account.name || ''}</span>
                       <span className="text-sm text-concrete-500 truncate">
-                        {role === 'recrutador' ? 'Conta de recrutador' : 'Conta de trabalhador'}
+                        {role === 'recrutador' ? 'Conta de empresa' : 'Conta de trabalhador'}
                       </span>
                     </div>
                   </div>

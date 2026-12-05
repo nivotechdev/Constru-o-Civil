@@ -2832,3 +2832,17 @@ login mostrava "Não deu para entrar agora. Confira sua internet" e deixava a se
 Ajuda"). O suporte, porque o e-mail confirmado conta como usado no cadastro (`signup_taken`) e a pessoa não conseguiria
 recomeçar sozinha. Teste em `remote.test.ts`. O U82 também passou a trocar "A Bicos"/"a Bicos" (ficava "A Bicos é só
 para maiores de 18 anos").
+
+## L84 — Sair e entrar de novo funciona na primeira tentativa
+
+Achado no teste manual de 04/12/2026, reproduzido três vezes: depois de "Sair da conta", o primeiro "Entrar" fazia o
+login no servidor, carregava a conta e voltava para a tela de login vazia; só a segunda tentativa entrava. Causa: o
+AUD-029 fecha a loja ao sair (`isSessionOver`) para descartar respostas atrasadas da conta anterior, e só a reabria
+em `setSessionAccount`, que `loadSession` chamava DEPOIS de `apply(putAccount…)` — a conta nova era descartada como se
+fosse resposta atrasada. `openSessionFor` reabre a loja para a conta que acabou de carregar, no mesmo instante do
+`apply`. Teste em `remote.test.ts` (entra, sai, entra de novo).
+
+## L85 — Textos de tela
+
+O menu da conta dizia "Conta de recrutador" (na tela é sempre "empresa") e a confirmação da candidatura citava
+"suas especialidades", que saíram no U12 — agora "suas experiências" (U32).

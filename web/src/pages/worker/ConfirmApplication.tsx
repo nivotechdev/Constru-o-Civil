@@ -95,7 +95,7 @@ export default function ConfirmApplication({ params }: ScreenProps) {
           </div>
         </Card>
         <span className="text-sm text-concrete-500">
-          A empresa vai ver seu perfil, suas especialidades e suas avaliações. O contato por WhatsApp só abre se ela te
+          A empresa vai ver seu perfil, suas experiências e suas avaliações. O contato por WhatsApp só abre se ela te
           escolher.
         </span>
       </div>
